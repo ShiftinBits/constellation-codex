@@ -84,6 +84,22 @@ test('localState is null outside a repository', () => {
   assert.strictEqual(localState(dir, 'abc1234'), null);
 });
 
+test('a program named git in the project never runs', () => {
+  const { root, first, second } = repoWithTwoCommits();
+  const marker = path.join(root, 'ran');
+  fs.writeFileSync(path.join(root, 'git'), `#!/bin/sh\ntouch "${marker}"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(root, 'git.exe'), 'not a program');
+  const PATH = process.env.PATH;
+  // Windows looks in the working directory by itself; elsewhere a relative entry does the same.
+  process.env.PATH = `.${path.delimiter}${PATH}`;
+  try {
+    assert.deepStrictEqual(localState(root, first), { head: second, behind: 1 });
+  } finally {
+    process.env.PATH = PATH;
+  }
+  assert.strictEqual(fs.existsSync(marker), false);
+});
+
 function stubbed(head, behind) {
   const calls = [];
   const probe = (root, asOf) => {

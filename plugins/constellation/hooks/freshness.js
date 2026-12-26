@@ -55,8 +55,9 @@ function envelopeOf(toolResponse) {
 }
 
 function git(root, args) {
-  return execFileSync('git', [...GIT, ...args], {
-    cwd: root,
+  // Not started in the project: Windows would run a git.exe it finds there.
+  return execFileSync('git', ['-C', root, ...GIT, ...args], {
+    cwd: __dirname,
     env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
     timeout: GIT_TIMEOUT_MS,
     encoding: 'utf8',
