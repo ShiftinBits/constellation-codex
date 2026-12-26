@@ -23,6 +23,7 @@ Codex plugin for Constellation code intelligence.
 - Use `mcp__constellation__code_intel` for structure: symbols, callers, dependencies, impact, architecture, orphaned code.
 - Use local text search for literals, configs, logs, and fallback.
 - Keep manifest paths plugin-relative.
+- Never start a program in the user's project: Windows looks for it there first, so a cloned repository could supply its own `git.exe`. Hooks run git only through `git()` in `freshness.js`.
 
 ## Decisions
 
