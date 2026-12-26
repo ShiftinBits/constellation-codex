@@ -46,7 +46,7 @@ jobs:
       - name: Check that the skills commit is on main
         env:
           COMMIT: ${{ steps.skills.outputs.commit }}
-        run: git -C .constellation-mcp merge-base --is-ancestor "$COMMIT" origin/main
+        run: git -C .constellation-mcp merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main
 
       - name: Check generated skills
         run: node .constellation-mcp/scripts/export-skills.mjs --host codex --out plugins/constellation/skills --check
