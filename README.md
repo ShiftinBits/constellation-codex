@@ -34,7 +34,7 @@ Event hooks enable intelligent, transparent assistance:
 
 | Hook | Event | Behavior |
 |------|-------|----------|
-| **Session guidance** | `SessionStart` | Establishes `code_intel` as the primary tool for code search and navigation. On startup, tells you when `CONSTELLATION_ACCESS_KEY` is missing or invalid and points to `$constellation:get-started`, and tells Codex when the project is not indexed |
+| **Session guidance** | `SessionStart` | Establishes `code_intel` as the primary tool for code search and navigation. On startup, tells you when there is no valid [access key](#access-key) and points to `$constellation:get-started`, and tells Codex when the project is not indexed |
 | **Subagent guidance** | `SubagentStart` | Gives subagents the same `code_intel` guidance |
 | **Symbol search nudge** | `PostToolUse` (`Bash`) | When a shell search such as `grep` or `rg` looks like a symbol lookup in an indexed project, reminds Codex that `code_intel` finds definitions and usages across files |
 | **Freshness note** | `PostToolUse` (`Bash`) | After a git command that moves HEAD (`commit`, `pull`, `checkout`, `merge`, `rebase`), warns once per HEAD when the index is behind your checkout and suggests `constellation index` |
@@ -43,7 +43,7 @@ Event hooks enable intelligent, transparent assistance:
 | **PR impact** (opt-in) | `PostToolUse` (`Bash`) | When `CONSTELLATION_PR_IMPACT=inform`, after a `gh pr create` whose body has no Impact section, suggests one listing the project's changed files for Codex to add with `gh pr edit`, once per project and branch |
 | **Usage tracking** | `PostToolUse` (`mcp__constellation__code_intel`) | Records that `code_intel` was used so nudges stay quiet for that turn, and remembers which commit the index reflects |
 
-All hooks except the setup check require an `ak:` access key and a `constellation.json` in the project tree (or, when Codex starts in a folder above several projects, in one of its subdirectories), so they stay silent elsewhere. Nudges are limited per session (3 by default, tracked separately for each subagent). Hooks never send source code to the Constellation API, and their output never includes source code. The two opt-in `mcp_tool` hooks hand the shell command or the full patch text to the local `constellation` MCP server process, which keeps it on your machine; only symbol names and project-relative paths reach the API. Hooks fail open if anything goes wrong.
+All hooks except the setup check require an [access key](#access-key) and a `constellation.json` in the project tree (or, when Codex starts in a folder above several projects, in one of its subdirectories), so they stay silent elsewhere. Nudges are limited per session (3 by default, tracked separately for each subagent). Hooks never send source code to the Constellation API, and their output never includes source code. The two opt-in `mcp_tool` hooks hand the shell command or the full patch text to the local `constellation` MCP server process, which keeps it on your machine; only symbol names and project-relative paths reach the API. Hooks fail open if anything goes wrong.
 
 PR impact is off until you set `CONSTELLATION_PR_IMPACT`. It runs inside the existing `PostToolUse` Bash hook, so it adds no hook process of its own. It sees a `gh pr create` only once the command finishes inside Codex's shell yield window (10 seconds by default), so a slow `git push && gh pr create` chain can miss it. The plugin does not register the search augmentation and impact notice hooks at all, so they cost nothing until you add them yourself (see [Opt-in hooks](#opt-in-hooks)).
 
@@ -87,7 +87,7 @@ The symbol search nudge still fires alongside search augmentation; `CONSTELLATIO
 
 1. **Constellation Account** (see [Constellation](https://app.constellationdev.io))
 2. **Project indexed** in Constellation
-3. **Access key** configured
+3. **[Access key](#access-key)** configured
 
 Not sure where you are? Run `$constellation:get-started` for guided setup.
 
@@ -102,6 +102,15 @@ codex plugin add constellation@constellation-plugins
 ```
 
 You can also browse and install from the Codex CLI `/plugins` browser or the ChatGPT desktop app Plugins Directory. The Codex IDE extension does not support plugins.
+
+### Access key
+
+Run `constellation auth` in your own terminal. The plugin and its MCP server look for the key in two places:
+
+1. The `CONSTELLATION_ACCESS_KEY` environment variable. When it is set, it always wins, even if the key in it is invalid.
+2. The private file `~/.constellation/credentials.json`, which newer versions of the CLI also write. On macOS and Linux, it is ignored when it belongs to another user or when other users can access it (fix with `chmod 600`). Reading it needs an `@constellationdev/mcp` release with key file support.
+
+If you use your own Constellation server, set `CONSTELLATION_API_URL` to its address together with `CONSTELLATION_ACCESS_KEY`, in the environment Codex is launched from. The plugin passes both on to the MCP server.
 
 ### Reduce approval prompts
 
@@ -220,10 +229,14 @@ Quick Fix: Run `constellation auth` in your shell.
 
 | Issue | Solution |
 |-------|----------|
-| `AUTH_ERROR` | Check `CONSTELLATION_ACCESS_KEY` is set correctly, then run `constellation auth` in your shell |
+| `AUTH_ERROR` | Run `constellation auth` in your shell, then restart Codex from a new terminal. If `CONSTELLATION_ACCESS_KEY` is set, check it first: it wins over the saved key file |
 | `PROJECT_NOT_INDEXED` | Run `constellation index --full` in your project |
 | Skills not appearing | Restart Codex or check plugin path |
 | Missing key, no `constellation.json`, or hooks not running | Run `$constellation:get-started` |
+
+## Contributing
+
+The files in `plugins/constellation/skills/` are generated from the shared skills in [constellation-mcp](https://github.com/ShiftinBits/constellation-mcp), so don't edit them here: CI rejects any difference. See [AGENTS.md](AGENTS.md#skills) for where to change them and how to update the copies.
 
 ## Documentation
 
