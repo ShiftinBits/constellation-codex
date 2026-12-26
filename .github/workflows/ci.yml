@@ -6,12 +6,17 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -20,6 +25,31 @@ jobs:
 
       - name: Run hook tests
         run: npm test
+
+      - name: Read the skills lock
+        id: skills
+        run: |
+          node -e '
+          const { commit } = JSON.parse(require("fs").readFileSync("skills.lock.json", "utf8"));
+          console.log(`commit=${commit}`);
+          ' >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the skills source
+        uses: actions/checkout@v6
+        with:
+          repository: ShiftinBits/constellation-mcp
+          ref: ${{ steps.skills.outputs.commit }}
+          path: .constellation-mcp
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check that the skills commit is on main
+        env:
+          COMMIT: ${{ steps.skills.outputs.commit }}
+        run: git -C .constellation-mcp merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main
+
+      - name: Check generated skills
+        run: node .constellation-mcp/scripts/export-skills.mjs --host codex --out plugins/constellation/skills --check
 
       - name: Validate manifests
         run: |

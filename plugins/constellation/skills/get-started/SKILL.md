@@ -3,33 +3,45 @@ name: get-started
 description: "Use to set up Constellation, or when the access key is missing, the project is not indexed, or constellation.json is missing. Walks through installing the CLI, authenticating, initializing, indexing, and verifying. Not for code search or analysis."
 ---
 
+<!-- Generated from the skills in constellation-mcp by scripts/export-skills.mjs. Do not edit. -->
+
 # Get Started with Constellation
 
-Walk the user through these steps in order. Skip any step they have already completed.
+Walk the user through these steps in order. Skip any that are already done. Where a step says to ask, wait for the user's answer before you act.
 
-1. Install the CLI: `npm install -g @constellationdev/cli`, or run it on demand with `npx @constellationdev/cli`.
-2. Run `constellation auth` to set `CONSTELLATION_ACCESS_KEY`. The key must start with `ak:`.
-3. From the project root, run `constellation init` to create `constellation.json`.
-4. Run `constellation index` to index the project. Use `constellation index --full` if the project was indexed before and results look stale.
-5. Restart Codex so the MCP server receives the key through its `env_vars` setting.
-6. Open `/hooks` and trust the Constellation hooks.
-7. Run `$constellation:status` to confirm the connection.
+Don't run `constellation auth` or `constellation init` yourself. Both can ask questions. Without a terminal they stop, change nothing and still report success.
 
-macOS note: GUI apps such as the ChatGPT desktop app may hold a stale environment. After `constellation auth`, fully quit and relaunch the app so it picks up the new `CONSTELLATION_ACCESS_KEY`.
+**If `constellation.json` already exists, check its `apiUrl` first.** If that names a server other than `https://api.constellationdev.io`, the access key is sent there, including one that is already set. Before you do anything else, show the user the address and ask whether they trust it. Show only the scheme, host and port, because the rest can hold a password. You don't need to ask if `CONSTELLATION_API_URL` already names the same server in your own shell: the user chose it, so go on as if they trust it.
 
-## Common errors
+- **If they don't trust it**, stop the setup, and don't call the `mcp__constellation__code_intel` tool in this project again, not even for another task. Once the user has removed or corrected `apiUrl` in `constellation.json`, restart Codex before you call the tool. If `CONSTELLATION_ACCESS_KEY` is set, treat the key as already sent to that address, because a plugin can call the tool by itself: see "Access key and permissions" in `$constellation:troubleshooting`.
+- **If they trust it**, follow the steps with these changes:
+  - Step 2: don't suggest `constellation auth`. The key must come from that server, so one that was set without `CONSTELLATION_API_URL` may be the wrong one: see "Access key and permissions" in `$constellation:troubleshooting`.
+  - Step 3: skip it. `constellation init` writes the file again without `apiUrl`, which moves the project to the default service.
+  - Step 4: before you call the tool, check in your own shell that `CONSTELLATION_API_URL` names that server and that `CONSTELLATION_ACCESS_KEY` is set, without printing the key. If either is missing, don't call the tool yet. Ask the user to set `CONSTELLATION_API_URL` to the value of `apiUrl` and `CONSTELLATION_ACCESS_KEY` to the key from that server, both in one terminal, and to start the assistant from that same terminal. With only `CONSTELLATION_API_URL` set, the MCP server sends that address the key from `~/.constellation/credentials.json`, which is the one for the default service. They shouldn't set the variables in a shell profile, because they apply to all their projects. Call the tool only once both are set, and skip the rest of step 4 unless it reports `[MISSING]`. In that case, ask the user to reopen the assistant from that same terminal.
+  - Step 6: don't run the index yourself. Ask the user to run `constellation index --wait` in the project root, in a terminal where they have set both `CONSTELLATION_API_URL` and `CONSTELLATION_ACCESS_KEY` as in step 4. A new terminal needs both again. The CLI ignores `apiUrl` in the file and reads only `CONSTELLATION_API_URL`, and your own shell can load the key for the default service again, even if the user set another one. Also tell the user what step 6 says about `git pull` and the upload, and wait until they say that the index is done.
 
-| Code | Cause | User action |
-|---|---|---|
-| `AUTH_ERROR` | Access key missing/invalid/expired/revoked | Run `constellation auth`; verify `CONSTELLATION_ACCESS_KEY`. |
-| `PROJECT_NOT_INDEXED` | Project has not been indexed | Run `constellation index --full`. |
-| `PROJECT_NOT_REGISTERED` | Project ID is unknown or inaccessible | Check project config and organization access. |
-| `API_UNREACHABLE` | Network/API URL problem | Check network, service status, and `constellation.json`. |
+1. Ask before installing the CLI globally with `npm install -g @constellationdev/cli`. If the user would rather not, run it on demand with `npx @constellationdev/cli`.
+2. Check in your own shell whether `CONSTELLATION_ACCESS_KEY` is set, without printing its value: `test -n "$CONSTELLATION_ACCESS_KEY" && echo set`, or `Test-Path Env:CONSTELLATION_ACCESS_KEY` in PowerShell. If it is set, the user has signed in before, so skip the rest of this step. Otherwise, ask the user to run `constellation auth` in their own terminal. It stores the access key in the `CONSTELLATION_ACCESS_KEY` environment variable. Newer versions also save it to `~/.constellation/credentials.json`, where the MCP server can read it. A valid key starts with `ak:`.
+3. Ask the user to run `constellation init` in their own terminal, in the project root. It asks for the project ID, which is in the Constellation web app. Check that `constellation.json` exists before you go on. If it existed before and has changed, restart Codex, unless step 4 has the user reopen the assistant.
+4. Call the `mcp__constellation__code_intel` tool, with the absolute path of the project root as `cwd` if `constellation.json` is new. Skip the rest of this step only if the variable was already set in step 2 and the tool doesn't report `[MISSING]` in `errorDetails.guidance[0]`. Otherwise, ask the user to reopen the assistant, because the MCP server gets its environment from the app that starts it. If the variable wasn't set in step 2, do this even if the `mcp__constellation__code_intel` tool already works: you do the indexing in step 6 yourself, and the CLI reads the key only from the environment variable, which you can't see yet. The user has to open a new terminal and start the assistant from there, or fully quit and reopen a desktop app such as ChatGPT. After that, the user continues this conversation (in a terminal: `codex resume` in the same folder), or starts a new one and asks for the setup again. Skip the finished steps and carry on with step 5. On Linux, a new terminal that isn't a login shell doesn't read `~/.profile`, where the key is stored: there, the user runs `source ~/.profile` first, or logs out and in again.
+5. Ask before committing `constellation.json` and any other files `constellation init` created, and say which branch is checked out. Uncommitted files stop the next step.
+6. Ask before running `constellation index --wait`. Say that it runs `git pull` on the current branch, and that it uploads the structure of the code, such as file paths, the names used in it, how they connect and type annotations as written, but not the source files themselves.
+   - It indexes committed code only. It stops if there are uncommitted changes, or if the current branch isn't the one named in `constellation.json`. It also stops if `git pull` fails, for example because the branch has no upstream. Ask the user before you push the branch or set an upstream.
+   - It can take several minutes, so run it in the background or with a long time limit. Stopping it cancels the index, even after the upload.
+   - If it says that this commit is already being indexed, or that the index is still processing, don't run it again: check later with `$constellation:diagnose`.
+   - If it stops at "Would you like to update now?", run it again.
+   - Ask again before every later run, and always use `--wait`. Without it, the command can return while the server is still working.
+7. Open `/hooks` and trust the Constellation hooks.
+8. Check the setup with `$constellation:diagnose`. The MCP server finds a new `constellation.json` by itself, but if it was started before the file existed, every call needs the absolute path of the project root as `cwd`.
 
-For MCP startup failures:
+## If the key is still missing
 
-```bash
-npx @constellationdev/mcp@latest --version
-```
+The CLI reads the key only from the environment variable, so indexing can fail without a key even when the `mcp__constellation__code_intel` tool works.
 
-For anything else, suggest `$constellation:diagnose`.
+A program only sees environment variables that were set before it started. Repeat step 4, and make sure that the new terminal was opened after the key was stored.
+
+Never print the key or paste it into a chat, a file or a commit.
+
+## If a step fails
+
+For any error code, use `$constellation:troubleshooting`.

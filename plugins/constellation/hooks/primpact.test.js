@@ -7,6 +7,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+// Keep the developer's own access key file out of the tests.
+process.env.HOME = process.env.USERPROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-home-'));
+
 // The section is part of the PostToolUse Bash hook, so the tests run that hook.
 const HOOK = path.join(__dirname, 'bash.js');
 

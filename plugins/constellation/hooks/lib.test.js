@@ -36,9 +36,130 @@ test('readInput parses valid JSON', () => {
   assert.deepStrictEqual(readInputInChild('{"a":1,"b":"x"}'), { a: 1, b: 'x' });
 });
 
-test('isConfigured requires the ak: prefix', () => {
+const DUMMY_KEY = `ak:${'0'.repeat(32)}`;
+const VALID_KEY_FILE = JSON.stringify({ version: 1, accessKey: DUMMY_KEY });
+const POSIX_ONLY = { skip: process.platform === 'win32' };
+
+/** Points the home directory at a new folder, with a private key file unless `content` is null. */
+function useHome(t, content = VALID_KEY_FILE) {
+  const home = tmpDir();
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  t.after(() => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  process.env.HOME = process.env.USERPROFILE = home;
+  const file = path.join(home, '.constellation', 'credentials.json');
+  fs.mkdirSync(path.dirname(file), { mode: 0o700 });
+  if (content !== null) fs.writeFileSync(file, content, { mode: 0o600 });
+  return file;
+}
+
+test('isConfigured accepts an ak: key in the variable without a key file', (t) => {
+  useHome(t, null);
   assert.strictEqual(lib.isConfigured({ CONSTELLATION_ACCESS_KEY: 'ak:test' }), true);
-  assert.strictEqual(lib.isConfigured({ CONSTELLATION_ACCESS_KEY: 'sk:test' }), false);
+});
+
+test('isConfigured lets an invalid variable win over a valid key file', (t) => {
+  useHome(t);
+  for (const key of ['sk:test', ' ', '$OTHER', 'CONSTELLATION_ACCESS_KEY_2']) {
+    assert.strictEqual(lib.isConfigured({ CONSTELLATION_ACCESS_KEY: key }), false, key);
+  }
+});
+
+const UNSET_VARIABLES = [
+  ['missing', {}],
+  ['empty', { CONSTELLATION_ACCESS_KEY: '' }],
+  ...['${CONSTELLATION_ACCESS_KEY}', '${env:CONSTELLATION_ACCESS_KEY}', '$CONSTELLATION_ACCESS_KEY', 'CONSTELLATION_ACCESS_KEY'].map(
+    (key) => [`the placeholder ${key}`, { CONSTELLATION_ACCESS_KEY: key }],
+  ),
+];
+
+for (const [name, env] of UNSET_VARIABLES) {
+  test(`isConfigured uses the key file when the variable is ${name}`, (t) => {
+    const file = useHome(t);
+    assert.strictEqual(lib.isConfigured(env), true);
+    fs.unlinkSync(file);
+    assert.strictEqual(lib.isConfigured(env), false);
+  });
+}
+
+test('isConfigured ignores unknown fields in the key file', (t) => {
+  useHome(t, JSON.stringify({ version: 1, accessKey: DUMMY_KEY, createdBy: 'cli' }));
+  assert.strictEqual(lib.isConfigured({}), true);
+});
+
+const paddedTo = (bytes) => VALID_KEY_FILE.padEnd(bytes);
+
+test('isConfigured accepts a key file of exactly 4 KB', (t) => {
+  useHome(t, paddedTo(4096));
+  assert.strictEqual(lib.isConfigured({}), true);
+});
+
+const REFUSED_CONTENT = {
+  'larger than 4 KB': paddedTo(4097),
+  empty: '',
+  'not JSON': DUMMY_KEY,
+  null: 'null',
+  'another version': JSON.stringify({ version: 2, accessKey: DUMMY_KEY }),
+  'a version that is not a number': JSON.stringify({ version: '1', accessKey: DUMMY_KEY }),
+  'without a version': JSON.stringify({ accessKey: DUMMY_KEY }),
+  'without a key': JSON.stringify({ version: 1 }),
+  'a key that is not a string': JSON.stringify({ version: 1, accessKey: [DUMMY_KEY] }),
+  'a key without the prefix': JSON.stringify({ version: 1, accessKey: '0'.repeat(32) }),
+  'a key that is too short': JSON.stringify({ version: 1, accessKey: DUMMY_KEY.slice(0, -1) }),
+  'a key that is too long': JSON.stringify({ version: 1, accessKey: `${DUMMY_KEY}0` }),
+  'a key after other text': JSON.stringify({ version: 1, accessKey: `x${DUMMY_KEY}` }),
+  'a key that is not hex': JSON.stringify({ version: 1, accessKey: `ak:${'z'.repeat(32)}` }),
+  'a key with a line break': JSON.stringify({ version: 1, accessKey: `${DUMMY_KEY}\n` }),
+};
+
+for (const [name, content] of Object.entries(REFUSED_CONTENT)) {
+  test(`isConfigured refuses key file content: ${name}`, (t) => {
+    useHome(t, content);
+    assert.strictEqual(lib.isConfigured({}), false);
+  });
+}
+
+test('isConfigured refuses a key file that is a symlink', POSIX_ONLY, (t) => {
+  const file = useHome(t);
+  fs.renameSync(file, `${file}.real`);
+  fs.symlinkSync(`${file}.real`, file);
+  assert.strictEqual(lib.isConfigured({}), false);
+});
+
+test('isConfigured refuses a folder in place of the key file', (t) => {
+  fs.mkdirSync(useHome(t, null));
+  assert.strictEqual(lib.isConfigured({}), false);
+});
+
+test('isConfigured refuses a named pipe without waiting for a writer', POSIX_ONLY, (t) => {
+  assert.strictEqual(spawnSync('mkfifo', ['-m', '600', useHome(t, null)]).status, 0);
+  assert.strictEqual(lib.isConfigured({}), false);
+});
+
+test('isConfigured refuses a key file that group or others can access', POSIX_ONLY, (t) => {
+  const file = useHome(t);
+  for (const mode of [0o640, 0o620, 0o610, 0o604, 0o602, 0o601]) {
+    fs.chmodSync(file, mode);
+    assert.strictEqual(lib.isConfigured({}), false, mode.toString(8));
+  }
+  fs.chmodSync(file, 0o600);
+  assert.strictEqual(lib.isConfigured({}), true);
+});
+
+test('isConfigured refuses a key file of another user', POSIX_ONLY, (t) => {
+  useHome(t);
+  const uid = process.getuid();
+  t.mock.method(process, 'getuid', () => uid + 1);
+  assert.strictEqual(lib.isConfigured({}), false);
+});
+
+test('isConfigured does not look for a key file under a relative home', POSIX_ONLY, (t) => {
+  const file = useHome(t);
+  process.env.HOME = path.relative(process.cwd(), path.dirname(path.dirname(file)));
   assert.strictEqual(lib.isConfigured({}), false);
 });
 

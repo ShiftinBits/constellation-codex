@@ -9,6 +9,9 @@ const path = require('node:path');
 
 const { MISSING_KEY_MESSAGE, NOT_INDEXED_TEXT, SESSION_TEXT } = require('./inject');
 
+// Keep the developer's own access key file out of the tests.
+process.env.HOME = process.env.USERPROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-home-'));
+
 const HOOK = path.join(__dirname, 'inject.js');
 
 const fixture = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8'));
@@ -61,6 +64,24 @@ test('SessionStart startup without an ak: key emits the setup message', () => {
     assert.deepStrictEqual(JSON.parse(result.stdout), { systemMessage: MISSING_KEY_MESSAGE });
   }
   assert.match(MISSING_KEY_MESSAGE, /\$constellation:get-started/);
+});
+
+test('a private key file counts as set up, and its key never appears in the output', () => {
+  const accessKey = `ak:${'0'.repeat(32)}`;
+  const file = path.join(os.homedir(), '.constellation', 'credentials.json');
+  const input = { ...fixture('session-start.json'), source: 'startup', cwd: indexedProject() };
+  fs.mkdirSync(path.dirname(file), { mode: 0o700 });
+  try {
+    for (const [version, expected] of [[1, SESSION_TEXT], [2, MISSING_KEY_MESSAGE]]) {
+      fs.writeFileSync(file, JSON.stringify({ version, accessKey }), { mode: 0o600 });
+      const { stdout, stderr } = runHook(input, { key: '' });
+      const output = JSON.parse(stdout);
+      assert.strictEqual(output.systemMessage ?? output.hookSpecificOutput.additionalContext, expected);
+      assert.ok(!`${stdout}${stderr}`.includes('0000'));
+    }
+  } finally {
+    fs.rmSync(path.dirname(file), { recursive: true });
+  }
 });
 
 test('SessionStart on resume, clear, and compact without a key is silent', () => {

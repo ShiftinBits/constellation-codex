@@ -1,0 +1,2 @@
+# Generated files are compared byte for byte, so a checkout must not change their line endings.
+plugins/constellation/skills/** text eol=lf
