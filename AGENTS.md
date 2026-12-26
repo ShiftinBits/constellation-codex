@@ -19,7 +19,7 @@ Codex plugin for Constellation code intelligence.
 
 ## Skills
 
-The skills are copies of the shared ones in [`constellation-mcp`](https://github.com/ShiftinBits/constellation-mcp). CI checks out the commit in `skills.lock.json` and fails if a copy differs from what that commit generates.
+The skills are copies of the shared ones in [`constellation-mcp`](https://github.com/ShiftinBits/constellation-mcp). CI checks out the commit in `skills.lock.json` and fails if a copy differs from what that commit generates, or if the commit is not on `constellation-mcp`'s `main`.
 
 To change a skill:
 
