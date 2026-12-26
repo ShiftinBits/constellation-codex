@@ -8,6 +8,11 @@ const PROJECT_FILE = 'constellation.json';
 const GIT_ENTRY = '.git';
 const STDIN_DEADLINE_MS = 1000;
 const STATE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const KEY_FILE_VERSION = 1;
+const KEY_FILE_MAX_BYTES = 4096;
+const FILE_KEY = /^ak:[0-9a-f]{32}$/i;
+/** What a host that does not expand variables passes on, as the MCP server recognizes it. */
+const UNEXPANDED_PLACEHOLDER = /^\s*(?:\$\{[^}]*\}|\$?CONSTELLATION_ACCESS_KEY)\s*$/;
 
 function readStdin(deadlineMs) {
   return new Promise((resolve) => {
@@ -44,9 +49,50 @@ async function readInput() {
   }
 }
 
-/** True when the access key starts with `ak:`. */
+/**
+ * True when the private key file written by `constellation auth` holds a key the
+ * MCP server would accept. Only the answer leaves this function, never the key
+ * or the reason for a refusal.
+ */
+function hasKeyFile() {
+  let fd;
+  try {
+    const home = os.homedir();
+    // A relative home would resolve against the project's directory.
+    if (!path.isAbsolute(home)) return false;
+    const file = path.join(home, '.constellation', 'credentials.json');
+
+    // lstat covers platforms without O_NOFOLLOW; the open file is checked again below.
+    if (!fs.lstatSync(file).isFile()) return false;
+    const { O_RDONLY, O_NOFOLLOW = 0, O_NONBLOCK = 0 } = fs.constants;
+    fd = fs.openSync(file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    const stats = fs.fstatSync(fd);
+    if (!stats.isFile()) return false;
+    // Windows relies on the user profile's default permissions.
+    if (process.platform !== 'win32' && (stats.uid !== process.getuid() || (stats.mode & 0o077) !== 0)) return false;
+
+    // One byte over the limit shows that the file is too large.
+    const buffer = Buffer.alloc(KEY_FILE_MAX_BYTES + 1);
+    const length = fs.readSync(fd, buffer, 0, buffer.length, 0);
+    if (length > KEY_FILE_MAX_BYTES) return false;
+
+    const { version, accessKey } = JSON.parse(buffer.toString('utf8', 0, length));
+    return version === KEY_FILE_VERSION && typeof accessKey === 'string' && FILE_KEY.test(accessKey);
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+/**
+ * True when there is an access key to use. A CONSTELLATION_ACCESS_KEY that is
+ * set always decides, even when it is invalid; the key file counts only when
+ * the variable is missing, empty or an unexpanded placeholder.
+ */
 function isConfigured(env = process.env) {
-  return (env.CONSTELLATION_ACCESS_KEY || '').startsWith('ak:');
+  const key = env.CONSTELLATION_ACCESS_KEY;
+  return key && !UNEXPANDED_PLACEHOLDER.test(key) ? key.startsWith('ak:') : hasKeyFile();
 }
 
 /** Resolves `target` against `cwd` into an absolute, forward-slash path with no `.` or `..` segments. */

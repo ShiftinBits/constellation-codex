@@ -8,7 +8,7 @@ const SESSION_TEXT =
 const EVENTS = new Set(['SessionStart', 'SubagentStart']);
 
 const MISSING_KEY_MESSAGE =
-  'Constellation is not set up: CONSTELLATION_ACCESS_KEY is missing or does not start with ak:. Run `constellation auth`, restart Codex, then run $constellation:get-started for the full setup steps.';
+  'Constellation is not set up: there is no valid access key in CONSTELLATION_ACCESS_KEY or, when that is not set, in ~/.constellation/credentials.json. Run `constellation auth`, restart Codex from a new terminal, then run $constellation:get-started for the full setup steps.';
 
 const NOT_INDEXED_TEXT =
   'Constellation is configured, but this project is not indexed (no constellation.json was found). If the user asks structural questions about the code (dependencies, callers, impact, architecture, dead code), suggest running `constellation init` and `constellation index`, or the $constellation:get-started skill. Use text search in the meantime.';
