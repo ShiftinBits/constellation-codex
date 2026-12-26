@@ -108,9 +108,9 @@ You can also browse and install from the Codex CLI `/plugins` browser or the Cha
 Run `constellation auth` in your own terminal. The plugin and its MCP server look for the key in two places:
 
 1. The `CONSTELLATION_ACCESS_KEY` environment variable. When it is set, it always wins, even if the key in it is invalid.
-2. The private file `~/.constellation/credentials.json`, which newer versions of the CLI also write. On macOS and Linux, it is ignored when it belongs to another user or when other users can access it (fix with `chmod 600`). Reading it needs an `@constellationdev/mcp` release with key file support.
+2. The private file `~/.constellation/credentials.json`, which newer versions of the CLI also write. On macOS and Linux, it is ignored when it belongs to another user or when other users can access it (fix with `chmod 600`). Reading it needs an `@constellationdev/mcp` release with key file support. It is only used with the default Constellation address or the one in `CONSTELLATION_API_URL`.
 
-If you use your own Constellation server, set `CONSTELLATION_API_URL` to its address together with `CONSTELLATION_ACCESS_KEY`, in the environment Codex is launched from. The plugin passes both on to the MCP server.
+If you use your own Constellation server, set `CONSTELLATION_API_URL` to its address together with `CONSTELLATION_ACCESS_KEY`, in the environment Codex is launched from. The plugin passes both on to the MCP server. If you set only `CONSTELLATION_API_URL`, the key from the file is sent to that server. Both variables apply to every project, so set them only in the terminal you start Codex from, not in a shell profile.
 
 ### Reduce approval prompts
 
@@ -230,7 +230,7 @@ Quick Fix: Run `constellation auth` in your shell.
 | Issue | Solution |
 |-------|----------|
 | `AUTH_ERROR` | Run `constellation auth` in your shell, then restart Codex from a new terminal. If `CONSTELLATION_ACCESS_KEY` is set, check it first: it wins over the saved key file |
-| `PROJECT_NOT_INDEXED` | Run `constellation index --full` in your project |
+| `PROJECT_NOT_INDEXED` | Check `projectId` in `constellation.json` and that the key belongs to the right organization. For a first index, run `constellation index --wait`. |
 | Skills not appearing | Restart Codex or check plugin path |
 | Missing key, no `constellation.json`, or hooks not running | Run `$constellation:get-started` |
 
