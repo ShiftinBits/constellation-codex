@@ -21,6 +21,24 @@ jobs:
       - name: Run hook tests
         run: npm test
 
+      - name: Read the skills lock
+        id: skills
+        run: |
+          node -e '
+          const { repository, commit } = JSON.parse(require("fs").readFileSync("skills.lock.json", "utf8"));
+          console.log(`repository=${repository}\ncommit=${commit}`);
+          ' >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the skills source
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ steps.skills.outputs.repository }}
+          ref: ${{ steps.skills.outputs.commit }}
+          path: .constellation-mcp
+
+      - name: Check generated skills
+        run: node .constellation-mcp/scripts/export-skills.mjs --host codex --out plugins/constellation/skills --check
+
       - name: Validate manifests
         run: |
           node -e '
